@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>&#48317;&#46028; &#44648;&#44592;</title>
+<style>
+  :root{--page:#10162c;--board:#060a18;--line:#6577bf;--paddle:#74e4ff;--text:#fff;--sub:#c4cce9;--button:#72e1ff;--buttonText:#07101e}*{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:var(--page);color:var(--text);font-family:Arial,sans-serif;display:grid;place-items:center}.wrap{width:min(92vw,720px);padding:22px 0;text-align:center}h1{margin:0 0 12px}.settings{display:flex;gap:10px;justify-content:center;align-items:end;flex-wrap:wrap;margin-bottom:13px}.settings label{display:grid;gap:5px;text-align:left;font-size:13px;font-weight:bold}.settings input,.settings select{height:37px;padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--board);color:var(--text)}
+  .hud{display:flex;justify-content:space-between;gap:8px;margin:0 6px 12px;font-weight:bold}.hud span:last-child{color:var(--sub);font-weight:normal}canvas{display:block;width:100%;height:auto;background:var(--board);border:3px solid var(--line);border-radius:12px;touch-action:none}.controls{margin:14px 0 18px}button{padding:10px 19px;border:0;border-radius:8px;background:var(--button);color:var(--buttonText);font-size:16px;font-weight:bold;cursor:pointer}button:hover{filter:brightness(1.14)}.ranking{text-align:left;background:color-mix(in srgb,var(--board) 70%,transparent);border:1px solid var(--line);border-radius:12px;padding:14px}.ranking h2{font-size:18px;margin:0 0 7px}.ranking ol{margin:0;padding-left:27px}.ranking li{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 38%,transparent)}.ranking li:last-child{border:0}.hint{color:var(--sub);font-size:14px}
+  body[data-theme="sunset"]{--page:#35152b;--board:#260d22;--line:#e76f96;--paddle:#ffd166;--button:#ffb347;--buttonText:#381420}body[data-theme="forest"]{--page:#0e2b25;--board:#071e1a;--line:#4dbb8f;--paddle:#bcf7d1;--button:#72d6a1;--buttonText:#092017}body[data-theme="mono"]{--page:#202124;--board:#101113;--line:#9ea4aa;--paddle:#f5f5f5;--button:#d6d6d6;--buttonText:#151515}
+</style>
+</head>
+<body data-theme="classic">
+<main class="wrap">
+  <h1>&#48317;&#46028; &#44648;&#44592;</h1>
+  <div class="settings">
+    <label>&#45769;&#45348;&#51076;<input id="nickname" maxlength="25" placeholder="Player"></label>
+    <label>&#53580;&#47560;<select id="theme"><option value="classic">Classic</option><option value="sunset">Sunset</option><option value="forest">Forest</option><option value="mono">Mono</option></select></label>
+  </div>
+  <div class="hud"><span id="score">&#51216;&#49688;: 0</span><span id="life">&#47785;&#49688;: 3</span><span id="seoulTime">Seoul time</span><span id="message">Start</span></div>
+  <canvas id="game" width="700" height="500" aria-label="Brick breaker game"></canvas>
+  <div class="controls"><button id="startButton" type="button">&#44172;&#51076; &#49884;&#51089;</button></div>
+  <p class="hint">&#8592; &#8594; / mouse / touch</p>
+  <section class="ranking" aria-label="ranking"><h2>&#47021;&#53433;</h2><ol id="rankingList"></ol></section>
+</main>
+<script>
+(() => {
+  const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),scoreEl=document.getElementById('score'),lifeEl=document.getElementById('life'),messageEl=document.getElementById('message'),startBtn=document.getElementById('startButton'),nameEl=document.getElementById('nickname'),themeEl=document.getElementById('theme'),rankingEl=document.getElementById('rankingList'),seoulTimeEl=document.getElementById('seoulTime');
+  const key=Object.create(null),paddle={width:120,height:14,x:290,y:465,speed:8}; let ball,bricks,score=0,lives=3,playing=false,frame=null,saved=false;
+  const themeColors={classic:['#f56b7a','#ff9f5b','#f9d65c','#71d59b','#6caaff','#aa8fff'],sunset:['#f06b92','#f78977','#ffbc6a','#e96ea0','#bb79d9','#8b83ec'],forest:['#ea7d7d','#e9b263','#c5d965','#71c98a','#65b9b4','#70a7d7'],mono:['#dadada','#c3c3c3','#aaaaaa','#919191','#777','#606060']};
+  function updateSeoulTime(){seoulTimeEl.textContent='Seoul: '+new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date())}
+  function getRankings(){try{return JSON.parse(localStorage.getItem('brickBreakerRanks')||'[]')}catch{return[]}}
+  function renderRankings(){const ranks=getRankings();rankingEl.innerHTML='';if(!ranks.length){const li=document.createElement('li');li.textContent='No scores yet';rankingEl.append(li);return}ranks.forEach(r=>{const li=document.createElement('li'),n=document.createElement('span'),s=document.createElement('strong');n.textContent=r.name;s.textContent=r.score;li.append(n,s);rankingEl.append(li)})}
+  function saveScore(){if(saved||score===0)return;saved=true;const name=(nameEl.value.trim()||'Player').slice(0,25),ranks=getRankings();ranks.push({name,score});ranks.sort((a,b)=>b.score-a.score);localStorage.setItem('brickBreakerRanks',JSON.stringify(ranks.slice(0,10)));renderRankings()}
+  function createBricks(){bricks=[];const colors=themeColors[themeEl.value],cols=10,rows=6,gap=7,w=59,h=21;for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)bricks.push({x:18+c*(w+gap),y:35+r*(h+gap),width:w,height:h,color:colors[r],alive:true})}
+  function resetBall(){paddle.x=290;ball={x:350,y:430,r:8,dx:4,dy:-5}}
+  function status(message){scoreEl.textContent='Score: '+score;lifeEl.textContent='Lives: '+lives;messageEl.textContent=message}
+  function start(){if(frame)cancelAnimationFrame(frame);score=0;lives=3;saved=false;createBricks();resetBall();playing=true;startBtn.textContent='Restart';status('Playing');loop()}
+  function hits(rect){const x=Math.max(rect.x,Math.min(ball.x,rect.x+rect.width)),y=Math.max(rect.y,Math.min(ball.y,rect.y+rect.height));return(ball.x-x)**2+(ball.y-y)**2<=ball.r**2}
+  function update(){if(key.ArrowLeft)paddle.x-=paddle.speed;if(key.ArrowRight)paddle.x+=paddle.speed;paddle.x=Math.max(0,Math.min(canvas.width-paddle.width,paddle.x));ball.x+=ball.dx;ball.y+=ball.dy;if(ball.x-ball.r<=0||ball.x+ball.r>=canvas.width)ball.dx*=-1;if(ball.y-ball.r<=0)ball.dy=Math.abs(ball.dy);if(ball.dy>0&&hits(paddle)){ball.dx=(ball.x-(paddle.x+paddle.width/2))/(paddle.width/2)*6;ball.dy=-Math.abs(ball.dy)}for(const b of bricks)if(b.alive&&hits(b)){b.alive=false;ball.dy*=-1;score+=10;status('Playing');break}if(ball.y-ball.r>canvas.height){lives--;if(!lives){playing=false;status('Game over');saveScore();return}resetBall();status('Try again')}if(bricks.every(b=>!b.alive)){playing=false;status('Clear!');saveScore()}}
+  function draw(){const css=getComputedStyle(document.body);ctx.clearRect(0,0,700,500);ctx.fillStyle=css.getPropertyValue('--line')+'55';for(let x=0;x<700;x+=35)ctx.fillRect(x,0,1,500);bricks.forEach(b=>{if(b.alive){ctx.fillStyle=b.color;ctx.fillRect(b.x,b.y,b.width,b.height);ctx.fillStyle='#ffffff55';ctx.fillRect(b.x,b.y,b.width,3)}});ctx.fillStyle=css.getPropertyValue('--paddle');ctx.fillRect(paddle.x,paddle.y,paddle.width,paddle.height);ctx.beginPath();ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill()}
+  function loop(){update();draw();if(playing)frame=requestAnimationFrame(loop);else frame=null}function move(x){const r=canvas.getBoundingClientRect();paddle.x=Math.max(0,Math.min(canvas.width-paddle.width,(x-r.left)*canvas.width/r.width-paddle.width/2))}
+  addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){key[e.key]=true;e.preventDefault()}});addEventListener('keyup',e=>key[e.key]=false);canvas.addEventListener('pointermove',e=>move(e.clientX));canvas.addEventListener('pointerdown',e=>move(e.clientX));startBtn.addEventListener('click',start);themeEl.addEventListener('change',()=>{document.body.dataset.theme=themeEl.value;if(!playing){createBricks();draw()}});createBricks();resetBall();status('Start');renderRankings();updateSeoulTime();setInterval(updateSeoulTime,1000);draw();
+})();
+</script>
+</body>
+</html>
